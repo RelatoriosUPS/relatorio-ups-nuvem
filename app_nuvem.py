@@ -220,11 +220,28 @@ with st.expander("2. Medições Elétricas", expanded=False):
         kw2 = cw2.text_input("Potência Ativa Fase 2 (kW)")
         kw3 = cw3.text_input("Potência Ativa Fase 3 (kW)")
 
-    c_tot1, c_tot2, c_tot3 = st.columns(3)
-    kva_total = c_tot1.text_input("Potência Total (kVA)")
-    kw_total = c_tot2.text_input("Potência Total (kW)")
-    chg_vcc = c_tot3.text_input("Tensão Carregador (Vcc)")
+    def somar_fases(*valores):
+        total = 0.0
+        preenchido = False
+        for v in valores:
+            texto = str(v).strip().replace(",", ".")
+            if texto:
+                try:
+                    total += float(texto)
+                    preenchido = True
+                except ValueError:
+                    pass
+        if not preenchido:
+            return ""
+        return f"{total:.2f}".rstrip("0").rstrip(".")
 
+    soma_kva = somar_fases(kva1, kva2, kva3)
+    soma_kw = somar_fases(kw1, kw2, kw3)
+
+    c_tot1, c_tot2, c_tot3 = st.columns(3)
+    kva_total = c_tot1.text_input("Potência Total (kVA)", value=soma_kva)
+    kw_total = c_tot2.text_input("Potência Total (kW)", value=soma_kw)
+    chg_vcc = c_tot3.text_input("Tensão Carregador (Vcc)")
     # Bloco Condicional Engetron DWTT (Preventiva com Parada ou Corretiva)
     filtro_ent_uf = ""
     filtro_sai_uf = ""
