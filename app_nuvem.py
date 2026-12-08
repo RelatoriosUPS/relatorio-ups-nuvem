@@ -548,18 +548,32 @@ with st.expander("4. Observações, Destino Google Drive e Envio", expanded=True
                     Paragraph(comentario_final.replace('\n', '<br/>'), st_b)
                 ]
 
-                if fotos:
+               if fotos:
                     story.append(Spacer(1, 14))
-                    primeira_foto = [
+                    linhas_fotos = []
+                    for i in range(0, len(fotos), 2):
+                        img1 = PdfImage(io.BytesIO(fotos[i].getvalue()), width=255, height=185)
+                        if i + 1 < len(fotos):
+                            img2 = PdfImage(io.BytesIO(fotos[i + 1].getvalue()), width=255, height=185)
+                        else:
+                            img2 = ""
+                        linhas_fotos.append([img1, img2])
+
+                    tabela_fotos = Table(
+                        linhas_fotos,
+                        colWidths=[275, 275],
+                        style=TableStyle([
+                            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+                            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+                            ('TOPPADDING', (0, 0), (-1, -1), 6),
+                            ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+                        ])
+                    )
+                    story.append(KeepTogether([
                         Paragraph("REGISTRO FOTOGRÁFICO", st_h),
-                        Spacer(1, 12),
-                        PdfImage(io.BytesIO(fotos[0].getvalue()), width=250, height=180),
-                        Spacer(1, 10)
-                    ]
-                    story.append(KeepTogether(primeira_foto))
-                    for f_up in fotos[1:]:
-                        story.append(PdfImage(io.BytesIO(f_up.getvalue()), width=250, height=180))
-                        story.append(Spacer(1, 10))
+                        Spacer(1, 8),
+                        tabela_fotos
+                    ]))
 
                 story.append(Spacer(1, 22))
                 footer_table = Table(
