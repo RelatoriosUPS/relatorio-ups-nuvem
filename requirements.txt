@@ -1,0 +1,7 @@
+streamlit
+pandas
+openpyxl
+reportlab
+pillow
+google-api-python-client
+google-auth
