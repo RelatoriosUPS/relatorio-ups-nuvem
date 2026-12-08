@@ -265,16 +265,16 @@ with st.expander("3. Testes, Temperatura e Baterias", expanded=False):
     bat_data = st.text_input("Data de Fabricação das Baterias (DD/MM/AAAA)")
     bat_marca = st.text_input("Marca / Modelo das Baterias")
 
-    t_inv_by = st.selectbox("Transferência Inversor -> Bypass", ["OK", "NOK", "Não Aplicável"])
-    t_by_inv = st.selectbox("Transferência Bypass -> Inversor", ["OK", "NOK", "Não Aplicável"])
-    t_manual = st.selectbox("Operação Bypass Manual", ["OK", "NOK", "Não Aplicável"])
-    t_falta = st.selectbox("Operação em Falta de Energia", ["OK", "NOK", "Não Aplicável"])
-    t_ger = st.selectbox("Operação com Grupo Gerador", ["OK", "NOK", "Não Aplicável"])
+    t_inv_by = st.selectbox("Transferência Inversor -> Bypass", ["OK", "NOK", "NA", "Não Autorizado"])
+    t_by_inv = st.selectbox("Transferência Bypass -> Inversor", ["OK", "NOK", "NA", "Não Autorizado"])
+    t_manual = st.selectbox("Operação Bypass Manual", ["OK", "NOK", "NA", "Não Autorizado"])
+    t_falta = st.selectbox("Operação em Falta de Energia", ["OK", "NOK", "NA", "Não Autorizado"])
+    t_ger = st.selectbox("Operação com Grupo Gerador", ["OK", "NOK", "NA", "Não Autorizado"])
 
-    v_cap = st.selectbox("Verificação dos Capacitores", ["OK", "NOK", "Necessita Intervenção"])
-    v_com = st.selectbox("Comunicação com a UPS", ["OK", "NOK", "Necessita Intervenção"])
-    v_disp = st.selectbox("Verificação do Display/LCD", ["OK", "NOK", "Necessita Intervenção"])
-    v_filt = st.selectbox("Verificação dos Filtros", ["OK", "NOK", "Necessita Intervenção"])
+    v_cap = st.selectbox("Verificação dos Capacitores", ["OK", "NA", "Necessita Troca"])
+    v_com = st.selectbox("Comunicação com a UPS", ["OK", "NOK", "NA"])
+    v_disp = st.selectbox("Verificação do Display/LCD", ["OK", "NA", "Necessita Troca"])
+    v_filt = st.selectbox("Verificação dos Filtros", ["OK", "NA", "Necessita Troca"])
 
 
 with st.expander("4. Observações, Destino Google Drive e Envio", expanded=True):
