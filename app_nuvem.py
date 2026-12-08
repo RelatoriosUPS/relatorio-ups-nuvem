@@ -3,12 +3,11 @@ import io
 import os
 import json
 import math
+import base64
 from datetime import datetime
+import requests
 import streamlit as st
 import pandas as pd
-from google.oauth2 import service_account
-from googleapiclient.discovery import build
-from googleapiclient.http import MediaIoBaseUpload
 from openpyxl import Workbook
 from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
 from openpyxl.drawing.image import Image as ExcelImage
@@ -24,49 +23,34 @@ st.caption("Vertiv & Samarco — Preenchimento Mobile com Envio Direto ao Google
 
 
 # ==============================================================================
-# INTEGRAÇÃO GOOGLE DRIVE API
+# INTEGRAÇÃO GOOGLE DRIVE VIA APPS SCRIPT (PONTE)
 # ==============================================================================
-def conectar_google_drive():
-    creds_info = dict(st.secrets["gcp_service_account"])
-    creds = service_account.Credentials.from_service_account_info(
-        creds_info,
-        scopes=["https://www.googleapis.com/auth/drive"]
-    )
-    return build("drive", "v3", credentials=creds)
-
-
-def obter_ou_criar_pasta(service, nome_pasta: str, parent_id: str) -> str:
-    nome_limpo = nome_pasta.replace("'", "\\'").strip()
-    query = (
-        f"name = '{nome_limpo}' and "
-        f"'{parent_id}' in parents and "
-        f"mimeType = 'application/vnd.google-apps.folder' and trashed = false"
-    )
-    res = service.files().list(q=query, fields="files(id, name)").execute()
-    arquivos = res.get("files", [])
-    if arquivos:
-        return arquivos[0]["id"]
-
-    metadata = {
-        "name": nome_pasta.strip(),
-        "mimeType": "application/vnd.google-apps.folder",
-        "parents": [parent_id]
-    }
-    pasta = service.files().create(body=metadata, fields="id").execute()
-    return pasta["id"]
-
-
 def enviar_para_google_drive(root_folder_id: str, subpastas: list, filename: str, file_bytes: bytes, mimetype: str) -> str:
-    service = conectar_google_drive()
-    pasta_atual_id = root_folder_id.strip()
-    for nivel in subpastas:
-        if nivel.strip():
-            pasta_atual_id = obter_ou_criar_pasta(service, nivel.strip(), pasta_atual_id)
+    webapp_url = st.secrets.get("drive", {}).get("webapp_url", "").strip()
+    if not webapp_url:
+        raise ValueError("URL da ponte (webapp_url) não configurada nos Secrets do Streamlit.")
 
-    metadata = {"name": filename, "parents": [pasta_atual_id]}
-    media = MediaIoBaseUpload(io.BytesIO(file_bytes), mimetype=mimetype, resumable=True)
-    arquivo = service.files().create(body=metadata, media_body=media, fields="id, webViewLink").execute()
-    return arquivo.get("webViewLink", "")
+    caminho_subpastas = "/".join([s.strip() for s in subpastas if s.strip()])
+    payload = {
+        "root_folder_id": root_folder_id.strip(),
+        "subfolder": caminho_subpastas,
+        "file_name": filename,
+        "mime_type": mimetype,
+        "file_base64": base64.b64encode(file_bytes).decode("utf-8")
+    }
+
+    resp = requests.post(webapp_url, json=payload, timeout=60)
+    resp.raise_for_status()
+
+    try:
+        resultado = resp.json()
+    except Exception:
+        raise RuntimeError(f"Resposta inválida do Apps Script: {resp.text[:300]}")
+
+    if resultado.get("status") != "ok":
+        raise RuntimeError(resultado.get("message", "Erro desconhecido ao salvar no Google Drive."))
+
+    return resultado.get("url", "")
 
 
 # ==============================================================================
@@ -130,7 +114,7 @@ with st.expander("1. Identificação Geral", expanded=True):
 
     tipo_manutencao = st.selectbox(
         "Tipo de Manutenção",
-        ["Preventiva sem Parada", "Preventiva com Parada", "Corretiva"]
+        ["Preventiva sem Parada", "Preventiva com Parada", "Corretiva", "Startup"]
     )
 
     ci1, ci2, ci3 = st.columns(3)
@@ -226,7 +210,11 @@ with st.expander("4. Observações, Destino Google Drive e Envio", expanded=True
     fotos = st.file_uploader("Anexar Fotos (Galeria ou Câmera)", type=["jpg", "jpeg", "png"], accept_multiple_files=True)
     assinatura_cli = st.text_input("Responsável pelo Acompanhamento (Cliente)", value="Denis Gomes / Rodolfo Arcanjo")
 
-    root_id_default = st.secrets.get("drive", {}).get("root_folder_id", "")
+    pasta_url = st.query_params.get("pasta", "")
+    if isinstance(pasta_url, list):
+        pasta_url = pasta_url[0] if pasta_url else ""
+
+    root_id_default = pasta_url.strip() or st.secrets.get("drive", {}).get("root_folder_id", "")
     root_folder_id = st.text_input(
         "ID da Pasta Raiz no Google Drive (opcional alterar caso envie para outra pasta compartilhada)",
         value=root_id_default
@@ -443,7 +431,7 @@ with st.expander("4. Observações, Destino Google Drive e Envio", expanded=True
                 story.append(Paragraph(f"<b>Responsável Cliente:</b> {assinatura_cli} | <b>Técnico:</b> {tecnico}", st_b))
                 doc.build(story)
 
-                # 5. Envia Excel e PDF diretamente para o Google Drive (sem ZIP)
+                # 5. Envia Excel e PDF diretamente para o Google Drive via Apps Script
                 try:
                     link_xlsx = enviar_para_google_drive(
                         root_folder_id,
