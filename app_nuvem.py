@@ -125,6 +125,14 @@ with st.expander("1. Identificação Geral", expanded=True):
     inst_term = ci3.text_input("N° Termômetro")
 
 
+# Condição para exibir medições específicas Engetron DWTT
+mostrar_dwtt = (
+    tipo_manutencao in ["Preventiva com Parada", "Corretiva"]
+    and "engetron" in fabricante.strip().lower()
+    and "dwtt" in modelo.strip().lower()
+)
+
+
 with st.expander("2. Medições Elétricas", expanded=False):
     st.info(f"Campos configurados para topologia **{topologia}**")
 
@@ -216,6 +224,40 @@ with st.expander("2. Medições Elétricas", expanded=False):
     kva_total = c_tot1.text_input("Potência Total (kVA)")
     kw_total = c_tot2.text_input("Potência Total (kW)")
     chg_vcc = c_tot3.text_input("Tensão Carregador (Vcc)")
+
+    # Bloco Condicional Engetron DWTT (Preventiva com Parada ou Corretiva)
+    filtro_ent_uf = ""
+    filtro_sai_uf = ""
+    p878_24v = p878_vdca24 = p878_vdcb24 = p878_23_5v = ""
+    p875_24v = p875_p15v = p875_m15v = p875_m5ref = ""
+    p874_3_3v = p874_p5v = p874_p5vi = ""
+
+    if mostrar_dwtt:
+        st.divider()
+        st.markdown("**Filtros e Cartões — Engetron DWTT (Preventiva c/ Parada / Corretiva)**")
+        cf1, cf2 = st.columns(2)
+        filtro_ent_uf = cf1.text_input("Filtro de Entrada (uF)")
+        filtro_sai_uf = cf2.text_input("Filtro de Saída (uF)")
+
+        st.markdown("*Placa 878*")
+        c878_1, c878_2, c878_3, c878_4 = st.columns(4)
+        p878_24v = c878_1.text_input("24Vdc (V)", key="p878_24v")
+        p878_vdca24 = c878_2.text_input("Vdc A+24", key="p878_vdca24")
+        p878_vdcb24 = c878_3.text_input("Vdc B+24", key="p878_vdcb24")
+        p878_23_5v = c878_4.text_input("+23,5 Vdc", key="p878_23_5v")
+
+        st.markdown("*Placa 875 Interface*")
+        c875_1, c875_2, c875_3, c875_4 = st.columns(4)
+        p875_24v = c875_1.text_input("24Vdc (V)", key="p875_24v")
+        p875_p15v = c875_2.text_input("+15 Vdc", key="p875_p15v")
+        p875_m15v = c875_3.text_input("-15 Vdc", key="p875_m15v")
+        p875_m5ref = c875_4.text_input("-5 Ref", key="p875_m5ref")
+
+        st.markdown("*Placa 874 CPU (RET/INV)*")
+        c874_1, c874_2, c874_3 = st.columns(3)
+        p874_3_3v = c874_1.text_input("+3,3V", key="p874_3_3v")
+        p874_p5v = c874_2.text_input("+5 Vdc", key="p874_p5v")
+        p874_p5vi = c874_3.text_input("+5VI Vdc", key="p874_p5vi")
 
 
 with st.expander("3. Testes, Temperatura e Baterias", expanded=False):
@@ -427,6 +469,29 @@ with st.expander("4. Observações, Destino Google Drive e Envio", expanded=True
                             c.fill = fill_gray
                     r_idx += 1
 
+                if mostrar_dwtt:
+                    r_idx += 1
+                    ws.merge_cells(f"A{r_idx}:E{r_idx}")
+                    ws.cell(r_idx, 1, "MEDIÇÕES DE FILTROS E CARTÕES (ENGETRON DWTT)").font = f_section
+                    ws.cell(r_idx, 1).fill = fill_light
+                    r_idx += 1
+
+                    dwtt_rows = [
+                        ["FILTROS (uF)", f"Entrada: {vd(filtro_ent_uf)}", f"Saída: {vd(filtro_sai_uf)}", "-", "-"],
+                        ["PLACA 878", f"24Vdc: {vd(p878_24v)}", f"Vdc A+24: {vd(p878_vdca24)}", f"Vdc B+24: {vd(p878_vdcb24)}", f"+23,5 Vdc: {vd(p878_23_5v)}"],
+                        ["PLACA 875 INTERFACE", f"24Vdc: {vd(p875_24v)}", f"+15 Vdc: {vd(p875_p15v)}", f"-15 Vdc: {vd(p875_m15v)}", f"-5 Ref: {vd(p875_m5ref)}"],
+                        ["PLACA 874 CPU (RET/INV)", f"+3,3V: {vd(p874_3_3v)}", f"+5 Vdc: {vd(p874_p5v)}", f"+5VI Vdc: {vd(p874_p5vi)}", "-"]
+                    ]
+                    for dr in dwtt_rows:
+                        for i, v in enumerate(dr, 1):
+                            c = ws.cell(r_idx, i, v)
+                            c.font = f_bold if i == 1 else f_norm
+                            c.alignment = Alignment(horizontal="center")
+                            c.border = border_thin
+                            if i == 1:
+                                c.fill = fill_gray
+                        r_idx += 1
+
                 r_idx += 1
                 ws.merge_cells(f"A{r_idx}:E{r_idx}")
                 ws.cell(r_idx, 1, "3. TESTES DE TRANSFERÊNCIA E VERIFICAÇÕES").font = f_section
@@ -534,7 +599,34 @@ with st.expander("4. Observações, Destino Google Drive e Envio", expanded=True
                             ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#CCCCCC')),
                             ('FONTSIZE', (0, 0), (-1, -1), 8)
                         ])
-                    ),
+                    )
+                ]
+
+                if mostrar_dwtt:
+                    story.append(Spacer(1, 10))
+                    story.append(Paragraph("MEDIÇÕES DE FILTROS E CARTÕES (ENGETRON DWTT)", st_h))
+                    dwtt_pdf_rows = [
+                        ["Bloco / Placa", "Ponto 1", "Ponto 2", "Ponto 3", "Ponto 4"],
+                        ["Filtros (uF)", f"Entrada: {vd(filtro_ent_uf)}", f"Saída: {vd(filtro_sai_uf)}", "-", "-"],
+                        ["Placa 878", f"24Vdc: {vd(p878_24v)}", f"Vdc A+24: {vd(p878_vdca24)}", f"Vdc B+24: {vd(p878_vdcb24)}", f"+23,5 Vdc: {vd(p878_23_5v)}"],
+                        ["Placa 875 Interface", f"24Vdc: {vd(p875_24v)}", f"+15 Vdc: {vd(p875_p15v)}", f"-15 Vdc: {vd(p875_m15v)}", f"-5 Ref: {vd(p875_m5ref)}"],
+                        ["Placa 874 CPU (RET/INV)", f"+3,3V: {vd(p874_3_3v)}", f"+5 Vdc: {vd(p874_p5v)}", f"+5VI Vdc: {vd(p874_p5vi)}", "-"]
+                    ]
+                    story.append(
+                        Table(
+                            dwtt_pdf_rows,
+                            colWidths=[110, 105, 105, 105, 105],
+                            style=TableStyle([
+                                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#004B87')),
+                                ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+                                ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+                                ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#CCCCCC')),
+                                ('FONTSIZE', (0, 0), (-1, -1), 8)
+                            ])
+                        )
+                    )
+
+                story.extend([
                     Spacer(1, 10),
                     Paragraph("TESTES E VERIFICAÇÕES TÉCNICAS", st_h),
                     Paragraph(
@@ -546,7 +638,7 @@ with st.expander("4. Observações, Destino Google Drive e Envio", expanded=True
                     Spacer(1, 10),
                     Paragraph("OBSERVAÇÕES E ANÁLISE TÉCNICA", st_h),
                     Paragraph(comentario_final.replace('\n', '<br/>'), st_b)
-                ]
+                ])
 
                 if fotos:
                     story.append(Spacer(1, 14))
