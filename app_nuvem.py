@@ -471,7 +471,7 @@ with st.expander("4. Observações, Destino Google Drive e Envio", expanded=True
                     ws.cell(r_idx, 1, "5. REGISTRO FOTOGRÁFICO").font = f_section
                     ws.cell(r_idx, 1).fill = fill_light
                     ws.row_dimensions[r_idx].height = 24
-                    r_idx += 2  # Linha em branco de respiro antes das fotos
+                    r_idx += 2
                     for i, f_up in enumerate(fotos):
                         img_ex = ExcelImage(io.BytesIO(f_up.getvalue()))
                         img_ex.width, img_ex.height = 220, 165
@@ -548,7 +548,7 @@ with st.expander("4. Observações, Destino Google Drive e Envio", expanded=True
                     Paragraph(comentario_final.replace('\n', '<br/>'), st_b)
                 ]
 
-               if fotos:
+                if fotos:
                     story.append(Spacer(1, 14))
                     linhas_fotos = []
                     for i in range(0, len(fotos), 2):
