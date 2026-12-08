@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 import io
 import os
-import json
 import math
 import base64
 from datetime import datetime
@@ -12,7 +11,10 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
 from openpyxl.drawing.image import Image as ExcelImage
 from reportlab.lib.pagesizes import letter
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image as PdfImage
+from reportlab.platypus import (
+    SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle,
+    Image as PdfImage, KeepTogether
+)
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib import colors
 
@@ -102,7 +104,7 @@ with st.expander("1. Identificação Geral", expanded=True):
     sala = col2.text_input("Sala", value=get_def(['Sala', 'SALA']))
     num_serie = col1.text_input("N° de Série", value=get_def(['N°de Série', 'N° Série', 'Série']))
     fabricante = col2.text_input("Fabricante", value=get_def(['Fabricante', 'FABRICANTE'], "Vertiv"))
-    potencia = col1.text_input("Potência (kVA)", value=get_def(['Potência', 'Potencia', 'kVA']))
+    potencia = col1.text_input("Potência Nominal (kVA)", value=get_def(['Potência', 'Potencia', 'kVA']))
     modelo = col2.text_input("Modelo", value=get_def(['Modelo', 'MODELO']))
     firmware = col1.text_input("Firmware", value=get_def(['Firmware', 'FIRMWARE']))
     tecnico = col2.text_input("Técnico Responsável")
@@ -169,23 +171,51 @@ with st.expander("2. Medições Elétricas", expanded=False):
     m_by = render_medicoes_setor("Tensão Bypass", "by", False, True)
     st.divider()
     m_out = render_medicoes_setor("Tensão e Corrente de Saída", "out", True, True)
+    st.divider()
 
-    st.markdown("**Carga % por Fase**")
+    st.markdown("**Potência e Carga por Fase**")
     if topologia == "Monofásico":
         p1 = st.text_input("Carga Fase 1 (%)")
         p2, p3 = "", ""
+        kva1 = st.text_input("Potência Aparente Fase 1 (kVA)")
+        kva2, kva3 = "", ""
+        kw1 = st.text_input("Potência Ativa Fase 1 (kW)")
+        kw2, kw3 = "", ""
     elif topologia == "Bifásico":
         cp1, cp2 = st.columns(2)
         p1 = cp1.text_input("Carga Fase 1 (%)")
         p2 = cp2.text_input("Carga Fase 2 (%)")
         p3 = ""
+
+        ck1, ck2 = st.columns(2)
+        kva1 = ck1.text_input("Potência Aparente Fase 1 (kVA)")
+        kva2 = ck2.text_input("Potência Aparente Fase 2 (kVA)")
+        kva3 = ""
+
+        cw1, cw2 = st.columns(2)
+        kw1 = cw1.text_input("Potência Ativa Fase 1 (kW)")
+        kw2 = cw2.text_input("Potência Ativa Fase 2 (kW)")
+        kw3 = ""
     else:
         cp1, cp2, cp3 = st.columns(3)
         p1 = cp1.text_input("Carga Fase 1 (%)")
         p2 = cp2.text_input("Carga Fase 2 (%)")
         p3 = cp3.text_input("Carga Fase 3 (%)")
 
-    chg_vcc = st.text_input("Tensão Carregador (Vcc)")
+        ck1, ck2, ck3 = st.columns(3)
+        kva1 = ck1.text_input("Potência Aparente Fase 1 (kVA)")
+        kva2 = ck2.text_input("Potência Aparente Fase 2 (kVA)")
+        kva3 = ck3.text_input("Potência Aparente Fase 3 (kVA)")
+
+        cw1, cw2, cw3 = st.columns(3)
+        kw1 = cw1.text_input("Potência Ativa Fase 1 (kW)")
+        kw2 = cw2.text_input("Potência Ativa Fase 2 (kW)")
+        kw3 = cw3.text_input("Potência Ativa Fase 3 (kW)")
+
+    c_tot1, c_tot2, c_tot3 = st.columns(3)
+    kva_total = c_tot1.text_input("Potência Total (kVA)")
+    kw_total = c_tot2.text_input("Potência Total (kW)")
+    chg_vcc = c_tot3.text_input("Tensão Carregador (Vcc)")
 
 
 with st.expander("3. Testes, Temperatura e Baterias", expanded=False):
@@ -289,6 +319,11 @@ with st.expander("4. Observações, Destino Google Drive e Envio", expanded=True
                 ]
                 base_nome = f"Relatorio_OS_{os_num.strip()}_{tag.strip()}"
 
+                LOGO_VERTIV = "logo_vertiv.png"
+                LOGO_SAMARCO = "logo_samarco.png"
+                tem_logo_v = os.path.exists(LOGO_VERTIV)
+                tem_logo_s = os.path.exists(LOGO_SAMARCO)
+
                 # 3. Gera Excel em memória
                 wb = Workbook()
                 ws = wb.active
@@ -305,18 +340,47 @@ with st.expander("4. Observações, Destino Google Drive e Envio", expanded=True
                 for c_let in ['A', 'B', 'C', 'D', 'E']:
                     ws.column_dimensions[c_let].width = 24
 
-                ws.merge_cells("A1:E1")
-                ws["A1"] = f"RELATÓRIO TÉCNICO DE MANUTENÇÃO UPS - OS {os_num} | TAG {tag}"
-                ws["A1"].font = Font(size=13, bold=True, color="004B87")
+                ws.row_dimensions[1].height = 28
+                ws.row_dimensions[2].height = 28
+                ws.merge_cells("B1:D2")
+                ws["B1"] = f"RELATÓRIO TÉCNICO DE MANUTENÇÃO UPS\nOS {os_num} | TAG {tag}"
+                ws["B1"].font = Font(size=13, bold=True, color="004B87")
+                ws["B1"].alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+
+                if tem_logo_v:
+                    img_v = ExcelImage(LOGO_VERTIV)
+                    img_v.width, img_v.height = 140, 44
+                    ws.add_image(img_v, "A1")
+                else:
+                    ws["A1"] = "VERTIV"
+                    ws["A1"].font = Font(size=12, bold=True, color="F26522")
+                    ws["A1"].alignment = Alignment(horizontal="center", vertical="center")
+
+                if tem_logo_s:
+                    img_s = ExcelImage(LOGO_SAMARCO)
+                    img_s.width, img_s.height = 135, 38
+                    ws.add_image(img_s, "E1")
+                else:
+                    ws["E1"] = cliente.upper()
+                    ws["E1"].font = Font(size=12, bold=True, color="004B87")
+                    ws["E1"].alignment = Alignment(horizontal="center", vertical="center")
+
+                r_idx = 4
+                ws.merge_cells(f"A{r_idx}:E{r_idx}")
+                ws.cell(r_idx, 1, "1. IDENTIFICAÇÃO DO ATENDIMENTO").font = f_section
+                ws.cell(r_idx, 1).fill = fill_light
+                r_idx += 1
 
                 info_rows = [
-                    ("CLIENTE / SITE", f"{cliente} - {site}", "GERÊNCIA / GRUPO", f"{gerencia} / {grupo}"),
-                    ("TOPOLOGIA", topologia, "TIPO MANUTENÇÃO", tipo_manutencao),
-                    ("MODELO / POTÊNCIA", f"{modelo} ({potencia} kVA)", "SÉRIE / SALA", f"{num_serie} / {sala}"),
-                    ("TEMP. AMBIENTE", f"{temp_amb} °C", "DATA BATERIAS", f"{bat_data} ({bat_marca})"),
-                    ("TÉCNICO", tecnico, "RESP. CLIENTE", assinatura_cli)
+                    ("NÚMERO DA O.S", os_num, "DATA", data_atend),
+                    ("TAG DO EQUIPAMENTO", tag, "CLIENTE", cliente),
+                    ("SITE", site, "GERÊNCIA", gerencia),
+                    ("GRUPO", grupo, "SALA", sala),
+                    ("N° DE SÉRIE", num_serie, "FABRICANTE", fabricante),
+                    ("POTÊNCIA NOMINAL (kVA)", potencia, "MODELO", modelo),
+                    ("TOPOLOGIA / SISTEMA", f"{topologia} / {sistema}", "TIPO MANUTENÇÃO", tipo_manutencao),
+                    ("TÉCNICO RESPONSÁVEL", tecnico, "RESP. CLIENTE", assinatura_cli)
                 ]
-                r_idx = 3
                 for k1, v1, k2, v2 in info_rows:
                     ws.cell(r_idx, 1, k1).font = f_bold
                     ws.cell(r_idx, 2, v1).font = f_norm
@@ -328,11 +392,11 @@ with st.expander("4. Observações, Destino Google Drive e Envio", expanded=True
 
                 r_idx += 1
                 ws.merge_cells(f"A{r_idx}:E{r_idx}")
-                ws.cell(r_idx, 1, f"MEDIÇÕES ELÉTRICAS ({topologia.upper()})").font = f_section
+                ws.cell(r_idx, 1, f"2. MEDIÇÕES ELÉTRICAS ({topologia.upper()})").font = f_section
                 ws.cell(r_idx, 1).fill = fill_light
                 r_idx += 1
 
-                headers = ["SETOR", "FASE RS / RN", "FASE ST / SN", "FASE TR / TN", "FREQ / VCC"]
+                headers = ["SETOR", "FASE RS / RN", "FASE ST / SN", "FASE TR / TN", "TOTAL / FREQ / VCC"]
                 for i, h in enumerate(headers, 1):
                     c = ws.cell(r_idx, i, h)
                     c.font, c.fill, c.alignment, c.border = f_header, fill_dark, Alignment(horizontal="center"), border_thin
@@ -342,16 +406,18 @@ with st.expander("4. Observações, Destino Google Drive e Envio", expanded=True
                     return val.strip() if val and val.strip() else "-"
 
                 m_rows = [
-                    ["ENTRADA F/F", vd(m_ent["rs"]), vd(m_ent["st"]), vd(m_ent["tr"]), f"{m_ent['freq']} Hz"],
+                    ["ENTRADA F/F", vd(m_ent["rs"]), vd(m_ent["st"]), vd(m_ent["tr"]), f"{m_ent['freq']} Hz" if m_ent['freq'].strip() else "-"],
                     ["ENTRADA F/N", vd(m_ent["rn"]), vd(m_ent["sn"]), vd(m_ent["tn"]), ""],
                     ["CORRENTE ENT", vd(m_ent["irn"]), vd(m_ent["isn"]), vd(m_ent["itn"]), ""],
-                    ["BYPASS F/F", vd(m_by["rs"]), vd(m_by["st"]), vd(m_by["tr"]), f"{m_by['freq']} Hz"],
+                    ["BYPASS F/F", vd(m_by["rs"]), vd(m_by["st"]), vd(m_by["tr"]), f"{m_by['freq']} Hz" if m_by['freq'].strip() else "-"],
                     ["BYPASS F/N", vd(m_by["rn"]), vd(m_by["sn"]), vd(m_by["tn"]), ""],
-                    ["SAÍDA F/F", vd(m_out["rs"]), vd(m_out["st"]), vd(m_out["tr"]), f"{m_out['freq']} Hz"],
+                    ["SAÍDA F/F", vd(m_out["rs"]), vd(m_out["st"]), vd(m_out["tr"]), f"{m_out['freq']} Hz" if m_out['freq'].strip() else "-"],
                     ["SAÍDA F/N", vd(m_out["rn"]), vd(m_out["sn"]), vd(m_out["tn"]), ""],
                     ["CORRENTE SAI", vd(m_out["irn"]), vd(m_out["isn"]), vd(m_out["itn"]), ""],
                     ["CARGA %", vd(p1), vd(p2), vd(p3), ""],
-                    ["CARREGADOR", "-", "-", "-", f"{chg_vcc} Vcc"]
+                    ["POTÊNCIA (kVA)", vd(kva1), vd(kva2), vd(kva3), f"Total: {kva_total} kVA" if kva_total.strip() else "-"],
+                    ["POTÊNCIA (kW)", vd(kw1), vd(kw2), vd(kw3), f"Total: {kw_total} kW" if kw_total.strip() else "-"],
+                    ["CARREGADOR", "-", "-", "-", f"{chg_vcc} Vcc" if chg_vcc.strip() else "-"]
                 ]
                 for mr in m_rows:
                     for i, v in enumerate(mr, 1):
@@ -363,7 +429,30 @@ with st.expander("4. Observações, Destino Google Drive e Envio", expanded=True
 
                 r_idx += 1
                 ws.merge_cells(f"A{r_idx}:E{r_idx}")
-                ws.cell(r_idx, 1, "OBSERVAÇÕES E ANÁLISE TÉCNICA").font = f_section
+                ws.cell(r_idx, 1, "3. TESTES DE TRANSFERÊNCIA E VERIFICAÇÕES").font = f_section
+                ws.cell(r_idx, 1).fill = fill_light
+                r_idx += 1
+
+                testes_rows = [
+                    ("TEMP. AMBIENTE (°C)", temp_amb, "CAPACITORES", v_cap),
+                    ("DATA BATERIAS", bat_data, "COMUNICAÇÃO UPS", v_com),
+                    ("MARCA/MOD. BATERIAS", bat_marca, "DISPLAY / LCD", v_disp),
+                    ("TRANSF. INV -> BYPASS", t_inv_by, "FILTROS", v_filt),
+                    ("TRANSF. BYPASS -> INV", t_by_inv, "BYPASS MANUAL", t_manual),
+                    ("FALTA DE ENERGIA", t_falta, "GRUPO GERADOR", t_ger)
+                ]
+                for k1, v1, k2, v2 in testes_rows:
+                    ws.cell(r_idx, 1, k1).font = f_bold
+                    ws.cell(r_idx, 2, v1).font = f_norm
+                    ws.cell(r_idx, 3, k2).font = f_bold
+                    ws.cell(r_idx, 4, v2).font = f_norm
+                    for ci in range(1, 5):
+                        ws.cell(r_idx, ci).border = border_thin
+                    r_idx += 1
+
+                r_idx += 1
+                ws.merge_cells(f"A{r_idx}:E{r_idx}")
+                ws.cell(r_idx, 1, "4. OBSERVAÇÕES E ANÁLISE TÉCNICA").font = f_section
                 ws.cell(r_idx, 1).fill = fill_light
                 r_idx += 1
 
@@ -379,34 +468,65 @@ with st.expander("4. Observações, Destino Google Drive e Envio", expanded=True
 
                 if fotos:
                     ws.merge_cells(f"A{r_idx}:E{r_idx}")
-                    ws.cell(r_idx, 1, "REGISTRO FOTOGRÁFICO").font = f_section
+                    ws.cell(r_idx, 1, "5. REGISTRO FOTOGRÁFICO").font = f_section
                     ws.cell(r_idx, 1).fill = fill_light
-                    r_idx += 1
+                    ws.row_dimensions[r_idx].height = 24
+                    r_idx += 2  # Linha em branco de respiro antes das fotos
                     for i, f_up in enumerate(fotos):
                         img_ex = ExcelImage(io.BytesIO(f_up.getvalue()))
-                        img_ex.width, img_ex.height = 200, 150
+                        img_ex.width, img_ex.height = 220, 165
                         col_let = 'A' if i % 2 == 0 else 'C'
                         ws.add_image(img_ex, f"{col_let}{r_idx + (i // 2) * 10}")
+                    r_idx += ((len(fotos) + 1) // 2) * 10 + 1
+
+                # Bloco final de assinatura e cliente no Excel
+                ws.merge_cells(f"A{r_idx}:E{r_idx}")
+                ws.cell(r_idx, 1, f"CLIENTE: {cliente}   |   RESPONSÁVEL PELO ACOMPANHAMENTO (CLIENTE): {assinatura_cli}   |   TÉCNICO: {tecnico}").font = f_bold
+                ws.cell(r_idx, 1).fill = fill_gray
+                ws.row_dimensions[r_idx].height = 24
+                for ci in range(1, 6):
+                    ws.cell(r_idx, ci).border = border_thin
 
                 excel_buf = io.BytesIO()
                 wb.save(excel_buf)
 
                 # 4. Gera PDF em memória
                 pdf_buf = io.BytesIO()
-                doc = SimpleDocTemplate(pdf_buf, pagesize=letter, rightMargin=30, leftMargin=30, topMargin=30, bottomMargin=30)
-                st_t = ParagraphStyle(name='T', fontName='Helvetica-Bold', fontSize=14, textColor=colors.HexColor('#004B87'), alignment=1, spaceAfter=12)
-                st_h = ParagraphStyle(name='H', fontName='Helvetica-Bold', fontSize=11, spaceBefore=10, spaceAfter=4)
+                doc = SimpleDocTemplate(pdf_buf, pagesize=letter, rightMargin=30, leftMargin=30, topMargin=25, bottomMargin=30)
+                st_t = ParagraphStyle(name='T', fontName='Helvetica-Bold', fontSize=13, textColor=colors.HexColor('#004B87'), alignment=1, leading=16)
+                st_h = ParagraphStyle(name='H', fontName='Helvetica-Bold', fontSize=11, textColor=colors.HexColor('#004B87'), spaceBefore=12, spaceAfter=8)
                 st_b = ParagraphStyle(name='B', fontName='Helvetica', fontSize=9, leading=12)
+                st_v = ParagraphStyle(name='LogoV', fontName='Helvetica-Bold', fontSize=13, textColor=colors.HexColor('#F26522'), alignment=0)
+                st_s = ParagraphStyle(name='LogoS', fontName='Helvetica-Bold', fontSize=13, textColor=colors.HexColor('#004B87'), alignment=2)
+
+                cell_left = PdfImage(LOGO_VERTIV, width=95, height=30) if tem_logo_v else Paragraph("VERTIV", st_v)
+                cell_center = Paragraph("RELATÓRIO DE MANUTENÇÃO UPS", st_t)
+                cell_right = PdfImage(LOGO_SAMARCO, width=95, height=26) if tem_logo_s else Paragraph(cliente.upper(), st_s)
+
+                header_table = Table(
+                    [[cell_left, cell_center, cell_right]],
+                    colWidths=[115, 320, 115],
+                    style=TableStyle([
+                        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+                        ('ALIGN', (0, 0), (0, 0), 'LEFT'),
+                        ('ALIGN', (1, 0), (1, 0), 'CENTER'),
+                        ('ALIGN', (2, 0), (2, 0), 'RIGHT'),
+                        ('LINEBELOW', (0, 0), (-1, 0), 1.2, colors.HexColor('#004B87')),
+                        ('BOTTOMPADDING', (0, 0), (-1, 0), 8),
+                    ])
+                )
 
                 story = [
-                    Paragraph("RELATÓRIO DE MANUTENÇÃO UPS - VERTIV & SAMARCO", st_t),
-                    Paragraph(f"<b>OS:</b> {os_num} | <b>Data:</b> {data_atend} | <b>Tag:</b> {tag} | <b>Topologia:</b> {topologia}", st_b),
-                    Paragraph(f"<b>Site:</b> {site} | <b>Gerência:</b> {gerencia} | <b>Grupo:</b> {grupo} | <b>Potência:</b> {potencia} kVA", st_b),
+                    header_table,
+                    Spacer(1, 10),
+                    Paragraph(f"<b>OS:</b> {os_num} &nbsp;|&nbsp; <b>Data:</b> {data_atend} &nbsp;|&nbsp; <b>Tag:</b> {tag} &nbsp;|&nbsp; <b>Topologia:</b> {topologia}", st_b),
+                    Paragraph(f"<b>Cliente:</b> {cliente} &nbsp;|&nbsp; <b>Site:</b> {site} &nbsp;|&nbsp; <b>Gerência:</b> {gerencia} &nbsp;|&nbsp; <b>Grupo:</b> {grupo} &nbsp;|&nbsp; <b>Potência Nominal:</b> {potencia} kVA", st_b),
+                    Paragraph(f"<b>Modelo:</b> {modelo} &nbsp;|&nbsp; <b>N° Série:</b> {num_serie} &nbsp;|&nbsp; <b>Tipo Manutenção:</b> {tipo_manutencao}", st_b),
                     Spacer(1, 10),
                     Paragraph("MEDIÇÕES ELÉTRICAS", st_h),
                     Table(
-                        [["Setor", "Fase RS / RN", "Fase ST / SN", "Fase TR / TN", "Freq / Vcc"]] + m_rows,
-                        colWidths=[90, 110, 110, 110, 100],
+                        [["Setor", "Fase RS / RN", "Fase ST / SN", "Fase TR / TN", "Total / Freq / Vcc"]] + m_rows,
+                        colWidths=[95, 105, 105, 105, 120],
                         style=TableStyle([
                             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#004B87')),
                             ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
@@ -415,20 +535,47 @@ with st.expander("4. Observações, Destino Google Drive e Envio", expanded=True
                             ('FONTSIZE', (0, 0), (-1, -1), 8)
                         ])
                     ),
-                    Spacer(1, 12),
+                    Spacer(1, 10),
+                    Paragraph("TESTES E VERIFICAÇÕES TÉCNICAS", st_h),
+                    Paragraph(
+                        f"<b>Temp. Ambiente:</b> {temp_amb} °C &nbsp;|&nbsp; <b>Data Baterias:</b> {bat_data} ({bat_marca})<br/>"
+                        f"<b>Inv -> Bypass:</b> {t_inv_by} &nbsp;|&nbsp; <b>Bypass -> Inv:</b> {t_by_inv} &nbsp;|&nbsp; <b>Bypass Manual:</b> {t_manual} &nbsp;|&nbsp; <b>Falta Energia:</b> {t_falta} &nbsp;|&nbsp; <b>Gerador:</b> {t_ger}<br/>"
+                        f"<b>Capacitores:</b> {v_cap} &nbsp;|&nbsp; <b>Comunicação:</b> {v_com} &nbsp;|&nbsp; <b>Display:</b> {v_disp} &nbsp;|&nbsp; <b>Filtros:</b> {v_filt}",
+                        st_b
+                    ),
+                    Spacer(1, 10),
                     Paragraph("OBSERVAÇÕES E ANÁLISE TÉCNICA", st_h),
                     Paragraph(comentario_final.replace('\n', '<br/>'), st_b)
                 ]
 
                 if fotos:
-                    story.append(Spacer(1, 12))
-                    story.append(Paragraph("REGISTRO FOTOGRÁFICO", st_h))
-                    for f_up in fotos:
+                    story.append(Spacer(1, 14))
+                    primeira_foto = [
+                        Paragraph("REGISTRO FOTOGRÁFICO", st_h),
+                        Spacer(1, 12),
+                        PdfImage(io.BytesIO(fotos[0].getvalue()), width=250, height=180),
+                        Spacer(1, 10)
+                    ]
+                    story.append(KeepTogether(primeira_foto))
+                    for f_up in fotos[1:]:
                         story.append(PdfImage(io.BytesIO(f_up.getvalue()), width=250, height=180))
-                        story.append(Spacer(1, 8))
+                        story.append(Spacer(1, 10))
 
-                story.append(Spacer(1, 20))
-                story.append(Paragraph(f"<b>Responsável Cliente:</b> {assinatura_cli} | <b>Técnico:</b> {tecnico}", st_b))
+                story.append(Spacer(1, 22))
+                footer_table = Table(
+                    [[
+                        Paragraph(f"<b>Cliente:</b> {cliente}", st_b),
+                        Paragraph(f"<b>Responsável pelo Acompanhamento (Cliente):</b> {assinatura_cli}", st_b),
+                        Paragraph(f"<b>Técnico:</b> {tecnico}", st_b)
+                    ]],
+                    colWidths=[120, 290, 140],
+                    style=TableStyle([
+                        ('LINEABOVE', (0, 0), (-1, 0), 0.8, colors.HexColor('#004B87')),
+                        ('TOPPADDING', (0, 0), (-1, 0), 8),
+                        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                    ])
+                )
+                story.append(footer_table)
                 doc.build(story)
 
                 # 5. Envia Excel e PDF diretamente para o Google Drive via Apps Script
